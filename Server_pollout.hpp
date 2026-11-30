@@ -1,6 +1,8 @@
 #ifndef SERVER_HPP
 #define SERVER_HPP
 
+#include "Client.hpp"
+
 #include <string>
 #include <vector>
 #include <map>
@@ -28,8 +30,9 @@ private:
     std::string                 password_;
     int                         listener_fd_;
     std::vector<struct pollfd>  pfds_;
-    std::map<int, std::string>  recv_buffers_;
-    std::map<int, std::string>  send_buffers_;
+    // std::map<int, std::string>  recv_buffers_;
+    // std::map<int, std::string>  send_buffers_;
+    std::map<int, Client> clients_;
 
     // --- メンバ関数（サーバーの裏方処理） ---
     // 1. 起動引数のチェック

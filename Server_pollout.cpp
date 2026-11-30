@@ -46,8 +46,9 @@ Server::~Server(){
         close(pfds_[i].fd);
 
     pfds_.clear(); //!clear()ってどんな関数？
-    recv_buffers_.clear();
-    send_buffers_.clear();
+    clients_.clear(); // ★ recv_buffers_ と send_buffers_ の代わりにこれ1行！
+    // recv_buffers_.clear();
+    // send_buffers_.clear();
 }
 
 // ============================================================
@@ -220,23 +221,30 @@ void Server::handle_new_connection_() {
 
     try{
         configure_non_blocking_(client_fd);
-        recv_buffers_[client_fd] = "";
-        send_buffers_[client_fd] = "";
+
+        //IPアドレス文字列を作って Client に渡す
+        char ip[INET_ADDRSTRLEN];
+        const char* ip_str = inet_ntop(AF_INET, &client_addr.sin_addr, ip, sizeof(ip));
+        std::string hostname = (ip_str ? ip_str : "unknown");
+
+        // ★ 2つのバッファ初期化が、この1行に集約！
+        clients_[client_fd] = Client(client_fd, hostname);
+        // recv_buffers_[client_fd] = "";
+        // send_buffers_[client_fd] = "";
 
         struct pollfd pfd;
         pfd.fd = client_fd;
         pfd.events = POLLIN;
         pfd.revents = 0;
         pfds_.push_back(pfd);
-
-        char ip[INET_ADDRSTRLEN];
-        const char* ip_str = inet_ntop(AF_INET, &client_addr.sin_addr, ip, sizeof(ip));
+        
         std::cout << "New connection from " << (ip_str ? ip_str : "unknown")
                   << " on fd " << client_fd << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "Failed to register new client: " << e.what() << std::endl;
-        recv_buffers_.erase(client_fd); //!
-        send_buffers_.erase(client_fd); //!
+        clients_.erase(client_fd); // ★ ここも1行にスッキリ！
+        // recv_buffers_.erase(client_fd); //!
+        // send_buffers_.erase(client_fd); //!
         close(client_fd);
     }
 }
@@ -260,8 +268,9 @@ bool Server::handle_client_data_(size_t index) {
     }
 
     // 2. 受信バッファへの追記と、全体サイズの上限チェック
-    std::string &recv_buf = recv_buffers_[sender_fd];
-    recv_buf.append(buf, static_cast<size_t>(nbytes)); //!なぜsize_tにcast?
+    // std::string &recv_buf = recv_buffers_[sender_fd];
+    std::string &recv_buf = clients_[sender_fd].recv_buffer();
+    recv_buf.append(buf, static_cast<size_t>(nbytes)); //! なぜsize_tにcast?
 
     if(recv_buf.size() > MAX_RECV_BUFFER){
         std::cerr << "Client fd " << sender_fd << " recv buffer overflow, disconnecting." << std::endl;
@@ -303,7 +312,8 @@ bool Server::handle_client_data_(size_t index) {
 
 bool Server::handle_client_write_(size_t index) {
     int fd = pfds_[index].fd;
-    std::string &out_buf = send_buffers_[fd];
+    // std::string &out_buf = send_buffers_[fd];
+    std::string &out_buf = clients_[fd].send_buffer();
 
     // 1. 念のための安全装置（空なら監視を切って終了）
     if (out_buf.empty()) {
@@ -333,7 +343,13 @@ void Server::enqueue_send_(int fd, const std::string& data) {
     if(data.empty())
         return;
 
-    send_buffers_[fd] += data;
+    std::map<int, Client>::iterator it = clients_.find(fd);
+    if (it == clients_.end())
+        return;
+
+    it->second.send_buffer() += data;
+    // send_buffers_[fd] += data;
+
     for (size_t i = 0; i < pfds_.size(); ++i){
         if(pfds_[i].fd == fd){
             pfds_[i].events |= POLLOUT;
@@ -346,7 +362,8 @@ void Server::disconnect_client_(size_t index) {
     int fd = pfds_[index].fd;
     std::cerr << "Disconnecting fd " << fd << std::endl;
     close(fd);
-    recv_buffers_.erase(fd);
-    send_buffers_.erase(fd);
+    clients_.erase(fd); // ★ 送受信バッファも認証情報もこれ1行で全消去！
+    // recv_buffers_.erase(fd);
+    // send_buffers_.erase(fd);
     pfds_.erase(pfds_.begin() + index);
 }
