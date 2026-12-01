@@ -1,4 +1,6 @@
 #include "Server_pollout.hpp"
+#include "Client.hpp"
+#include "Message.hpp"
 
 #include <cerrno>
 // #include <cstdlib>
@@ -289,6 +291,7 @@ bool Server::handle_client_data_(size_t index) {
 
         recv_buf.erase(0, pos + 1); //!なんで+1?→先頭(0)から何文字か。
 
+        //空行（ただの Enter など）は RFC のルール通り無視
         if(line.empty())
             continue;
         
@@ -299,13 +302,9 @@ bool Server::handle_client_data_(size_t index) {
 
         std::cout << "Recv from fd " << sender_fd << ": " << line << std::endl;
 
-        // 4. 仮動作：他クライアント全員へブロードキャスト
-        // （将来ここをコマンド解析・実行に差し替える）
-        std::string broadcast = line + "\r\n";
-        for (size_t j = 0; j < pfds_.size(); ++j){
-            if(pfds_[j].fd != listener_fd_ && pfds_[j].fd != sender_fd)
-                enqueue_send_(pfds_[j].fd, broadcast); //!この関数理解してない。
-        }
+        //Messageでパース、コマンド振り分け
+        Message msg(line);
+        handle_command_(sender_fd, msg);
     }
     return false;
 }
@@ -339,6 +338,7 @@ bool Server::handle_client_write_(size_t index) {
     return false;
 }
 
+//指定した相手（fd）の送信用ロッカーにデータを積み、poll() に『送れるようになったら教えて（POLLOUT）』と注文を出す
 void Server::enqueue_send_(int fd, const std::string& data) {
     if(data.empty())
         return;
@@ -367,3 +367,92 @@ void Server::disconnect_client_(size_t index) {
     // send_buffers_.erase(fd);
     pfds_.erase(pfds_.begin() + index);
 }
+
+void Server::handle_command_(int fd, const Message& msg) {
+    // std::map<int, Client>::iterator it = clients_.find(fd);
+    // if (it == clients_.end())
+    //     return;
+
+    // Client& client = it->second;
+
+    const std::string &cmd = msg.get_command();
+    const std::vector<std::string>& params = msg.get_params();
+
+    // スペースだけの行（例: "   \r\n"）はコマンドが空になるため無視
+    if (cmd.empty())
+        return;
+
+    //TODO IRCのコマンドは大文字・小文字を区別したような気がする....
+
+    //動作確認用ログ（パース結果を表示）
+    std::cout << "=============================\n";
+    std::cout << "fd: " << fd << "\n";
+    std::cout << "cmd: " << cmd << "\n";
+    for (size_t i = 0; i < params.size(); ++i)
+        std::cout << " param[" << i << "]: " << params[i] << "\n";
+    std::cout << "=============================\n\n";
+
+    // コマンドごとの振り分け
+    if(cmd == "PASS") {
+        handle_pass_(client, params);
+    } else if (cmd == "NICK") {
+        handle_nick_(client, params);
+    } else if (cmd == "USER") {
+        handle_user_(client, params);
+    } else if (!client.is_registered()) {
+        //TODO // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
+    } else {
+        //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
+        std::cout << "Unhandled command: " << cmd << std::endl;
+    }
+}
+
+void Server::send_reply_(int fd, const std::string& line){
+    enqueue_send_(fd, line + "\r\n");
+}
+
+
+// ============================================================
+// registration
+// ============================================================
+//PASSを使うので、必ずNICKとUSERが必要。 → 3つ揃う必要がある。
+//PASS  USER  NICKが揃ったかを確認する関数
+//成功時に送信される文字列の例):ft_irc 001 haruka :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1\r\n 
+
+//IRC のメッセージ構造に当てはめると、RFC 1459 の 001 RPL_WELCOME の仕様
+//*prefix： :ft_irc（このサーバーの名前）
+//*command： 001（登録完了の数値応答）
+//*params[0]： haruka（宛先のニックネーム）
+//*trailing： :Welcome to the Internet Relay Network haruka!haruka@127.0.0.1（本文。末尾の haruka!haruka@127.0.0.1 を client.get_prefix() が自動生成）
+
+void Server::try_register_(Client& client) {
+    if(client.is_registered()) //登録済みなら何もしない
+        return;
+
+    //PASS コマンドで正しいパスワードが認証済みか（authenticated_ == true）
+    //NICK コマンドでニックネームが設定済みか（空文字でないか）
+    //USER コマンドでユーザー名が設定済みか（空文字でないか）
+    if(client.is_authenticated() &&
+        !client.get_nickname().empty() &&
+        !client.get_username().empty()) 
+    {
+        //この瞬間から、handle_command_() にある未登録ブロック（451 エラー）を通過できるようになり、JOIN や PRIVMSG といった通常コマンドが使えるようになる
+        client.set_registered(true); //bool registered_;をtrueにする
+        send_reply_(
+            client.get_fd(), //誰に送るか
+            ":ft_irc 001 " + client.get_nickname() + " :Welcome to the Internet Relay Network " + client.get_prefix()
+        );
+    }
+}
+
+//パスワード認証
+//① すでに登録済みか（462）→ ② 引数が足りているか（461）→ ③ Server が持つ password_ と一致するか（不一致なら 464）
+
+void Server::handle_pass_(Client& client, const std::vector<std::string>& params) {}
+
+//ニックネーム設定
+void Server::handle_nick_(Client& client, const std::vector<std::string>& params){}
+
+//ユーザー情報設定
+//USER <username> <hostname> <servername> :<realname> の4引数が必要なので、params.size() < 4 なら 461 を返す
+void Server::handle_user_(Client& client, const std::vector<std::string>& params) {}

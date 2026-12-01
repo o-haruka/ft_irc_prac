@@ -2,6 +2,7 @@
 #define SERVER_HPP
 
 #include "Client.hpp"
+#include "Message.hpp"
 
 #include <string>
 #include <vector>
@@ -52,5 +53,15 @@ private:
     bool handle_client_write_(size_t index); //! &indexにするべき？？
     void enqueue_send_(int fd, const std::string& data);
     void disconnect_client_(size_t index); //! &indexにするべき？？
+
+    //パース済みメッセージの振り分け
+    void handle_command_(int fd, const Message& msg);
+    // コマンド処理
+    void handle_command_(int fd, const Message& msg);
+    void handle_pass_(Client& client, const std::vector<std::string>& params);
+    void handle_nick_(Client& client, const std::vector<std::string>& params);
+    void handle_user_(Client& client, const std::vector<std::string>& params);
+    void try_register_(Client& client);
+    void send_reply_(int fd, const std::string& line);
 };
 #endif
