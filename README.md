@@ -1,11 +1,11 @@
 # 更新状況
-12/03(木)  
-とりあえず動く認証追加。
-
-12/04(金)
+12/04(金)  
 (予定)
 PING
 
+12/03(木)  
+とりあえず動く認証追加。  
+参考: [auth.md](auth.md)
 
 ---
 _This project has been created as part
