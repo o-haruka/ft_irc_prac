@@ -1,9 +1,46 @@
 # 認証
 
+- [認証](#認証)
+  - [✅TODO](#todo)
+    - [全体](#全体)
+    - [PASS](#pass)
+    - [NICK](#nick)
+    - [USER](#user)
+  - [全体像](#全体像)
+  - [基本の登録手順](#基本の登録手順)
+  - [成功時の応答](#成功時の応答)
+  - [注意](#注意)
+  - [PASS](#pass-1)
+    - [フォーマット](#フォーマット)
+  - [NICK](#nick-1)
+    - [フォーマット](#フォーマット-1)
+  - [USER](#user-1)
+    - [フォーマット](#フォーマット-2)
+    - [Numeric Replies:](#numeric-replies)
+  - [コードに関する疑問とか。。。](#コードに関する疑問とか)
+    - [PASS](#pass-2)
+    - [NICK](#nick-2)
+      - [❓なぜ PASS と違って if (client.is\_registered()) がないのか？](#なぜ-pass-と違って-if-clientis_registered-がないのか)
+      - [❓なぜ params.empty() だけでなく params\[0\].empty() も必要なのか](#なぜ-paramsempty-だけでなく-params0empty-も必要なのか)
+      - [❓他の人と名前が被っていないか全探索（433）](#他の人と名前が被っていないか全探索433)
+        - [2つの条件（\&\&）](#2つの条件)
+        - [433（ERR\_NICKNAMEINUSE）の形](#433err_nicknameinuseの形)
+
 ## ✅TODO
 ### 全体
 - [ ] PASS firstにするか決める。
 - [ ] CAP LS 302 
+
+### PASS
+- [ ] 
+
+### NICK
+- [ ] 不正文字チェック（432 ERR_ERRONEUSNICKNAME）：ニックネームに # やスペースなど禁止文字が含まれていないか検証する。
+- [ ] 名前変更の通知：すでに登録済みの人が名前を変えたとき、:old_nick!user@host NICK :new_nick を本人や同じチャンネルの参加者へ送信して、画面上の表示名を更新してもらう。
+- [ ] 
+
+### USER
+- [ ]
 
 ## 全体像
 ```
@@ -24,18 +61,6 @@ recv() ─▶ clients[fd] (Clientクラス) ─▶ 1行切り出し
                                  ③ 登録完了チェック
                                     (PASS済 && NICK済 && USER済 なら 001 を send()!)
 ```
-
-
-### PASS
-- [ ] 
-
-### NICK
-- [ ] 不正文字チェック（432 ERR_ERRONEUSNICKNAME）：ニックネームに # やスペースなど禁止文字が含まれていないか検証する。
-- [ ] 名前変更の通知：すでに登録済みの人が名前を変えたとき、:old_nick!user@host NICK :new_nick を本人や同じチャンネルの参加者へ送信して、画面上の表示名を更新してもらう。
-- [ ] 
-
-### USER
-- [ ]
 
 ## 基本の登録手順
 1. PASS（オフィシャルでは任意だがft_ircでは必要）
@@ -84,7 +109,7 @@ USER <username> <mode> <unused> :<realname>
 ERR_NEEDMOREPARAMS (461)  
 ERR_ALREADYREGISTERED (462)  
 
-## コード
+## コードに関する疑問とか。。。
 ### PASS
 ### NICK
 #### ❓なぜ PASS と違って if (client.is_registered()) がないのか？
