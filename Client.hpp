@@ -7,6 +7,7 @@ class Client{
 public:
     Client();
     explicit Client(int fd, const std::string& hostname);
+    ~Client();
 
     // 情報の取得（ゲッター）
     int                get_fd() const;
