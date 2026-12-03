@@ -7,6 +7,7 @@
 // #include <cstring>
 #include <iostream>
 #include <stdexcept>
+#include <cctype>   // std::toupper
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -117,7 +118,7 @@ int Server::create_listener_socket_(){
         throw std::runtime_error(std::string("socket failed: ") + std::strerror(errno));
 
     //オプション設定
-    int yes;
+    int yes = 1;
     if(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) < 0){
         int saved_errno = errno;
         close(fd);
@@ -126,6 +127,7 @@ int Server::create_listener_socket_(){
 
     //サーバアドレス
     struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(static_cast<uint16_t>(port_));
@@ -369,20 +371,25 @@ void Server::disconnect_client_(size_t index) {
 }
 
 void Server::handle_command_(int fd, const Message& msg) {
-    // std::map<int, Client>::iterator it = clients_.find(fd);
-    // if (it == clients_.end())
-    //     return;
+    // ① 送信元の Client を名簿から安全に探す
+    std::map<int, Client>::iterator it = clients_.find(fd);
+    if (it == clients_.end())
+        return;
 
-    // Client& client = it->second;
+    Client& client = it->second;
 
-    const std::string &cmd = msg.get_command();
+    // ② コマンド名と引数を取り出す
+    std::string cmd = msg.get_command();
     const std::vector<std::string>& params = msg.get_params();
 
+    // ③ コマンドが空なら無視
     // スペースだけの行（例: "   \r\n"）はコマンドが空になるため無視
     if (cmd.empty())
         return;
 
-    //TODO IRCのコマンドは大文字・小文字を区別したような気がする....
+    // ④ コマンド名を大文字に統一する
+    for (size_t i = 0; i < cmd.size(); ++i)
+        cmd[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(cmd[i])));
 
     //動作確認用ログ（パース結果を表示）
     std::cout << "=============================\n";
@@ -400,7 +407,9 @@ void Server::handle_command_(int fd, const Message& msg) {
     } else if (cmd == "USER") {
         handle_user_(client, params);
     } else if (!client.is_registered()) {
-        //TODO // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
+        // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
+        std::string target = client.get_nickname().empty() ? "*" : client.get_nickname();
+        send_reply_(fd, ":ft_irc 451 " + target + " :You have not registered");
     } else {
         //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
         std::cout << "Unhandled command: " << cmd << std::endl;
@@ -446,13 +455,94 @@ void Server::try_register_(Client& client) {
 }
 
 //パスワード認証
+//フォーマット `PASS <password>`
+//引数がなければError処理 → 464 ERR_PASSWDMISMATCH（パスワード不一致）
 //① すでに登録済みか（462）→ ② 引数が足りているか（461）→ ③ Server が持つ password_ と一致するか（不一致なら 464）
 
-void Server::handle_pass_(Client& client, const std::vector<std::string>& params) {}
+void Server::handle_pass_(Client& client, const std::vector<std::string>& params) {
+    if(client.is_registered()){
+        send_reply_(
+            client.get_fd(),
+            ":ft_irc 462 " + client.get_nickname() + " :You may not reregister" //ERR_ALREADYREGISTERED (462) 
+        );
+        return;
+    }
+
+    if(params.empty()){
+        send_reply_(
+            client.get_fd(),
+            ":ft_irc 461 * PASS :Not enough parameters" //ERR_NEEDMOREPARAMS (461) 
+        );
+        return;
+    }
+
+    //登録前であれば、後から来た PASS の結果で前の結果を毎回上書きする
+    if(params[0] == password_) {
+        client.set_authenticated(true); //passが合っているサインをつける→Clientクラスauthenticated_ = true
+        try_register_(client);
+    } else {
+        client.set_authenticated(false);  //passが間違っているサインをつける→Clientクラスauthenticated_ = false
+        send_reply_(
+            client.get_fd(),
+            ":ft_irc 464 * :Password incorrect"
+        );
+    }
+}
 
 //ニックネーム設定
-void Server::handle_nick_(Client& client, const std::vector<std::string>& params){}
+//フォーマット `PASS <nickname>`
+//? クラシックな仕様では最大9文字。
+//主なエラー:
+// ERR_NONICKNAMEGIVEN (431)
+// ERR_ERRONEUSNICKNAME (432)
+// ERR_NICKNAMEINUSE (433)
+// ERR_NICKCOLLISION (436)
+// * NICK は 登録完了後でもいつでも名前を変更できる コマンドなので、先頭で登録済みチェックをして弾いてはいけない。
+void Server::handle_nick_(Client& client, const std::vector<std::string>& params){
+    if(params.empty() || params[0].empty()){
+        std::string target = client.get_nickname().empty() ? "*" : client.get_nickname();
+        send_reply_(client.get_fd(),
+            ":ft_irc 431 " + target + " :No nickname given");
+        return;
+    }
+
+    const std::string &new_nick = params[0];
+
+    // 他のクライアントとニックネームが重複していないかチェック
+    for (std::map<int, Client>::const_iterator it = clients_.begin(); it != clients_.end(); ++it){
+        if(it->first != client.get_fd() && it->second.get_nickname() == new_nick){
+            std::string target = client.get_nickname().empty() ? "*" : client.get_nickname();
+            send_reply_(
+                client.get_fd(),
+                ":ft_irc 433 " + target + " " + new_nick + " :Nickname is already in use"
+            );
+            return;
+        }
+    }
+
+    client.set_nickname(new_nick);
+    try_register_(client);
+}
 
 //ユーザー情報設定
 //USER <username> <hostname> <servername> :<realname> の4引数が必要なので、params.size() < 4 なら 461 を返す
-void Server::handle_user_(Client& client, const std::vector<std::string>& params) {}
+void Server::handle_user_(Client& client, const std::vector<std::string>& params) {
+    if (client.is_registered()) {
+        send_reply_(client.get_fd(),
+            ":ft_irc 462 " + client.get_nickname() + " :You may not reregister");
+        return;
+    }
+
+    if(params.size() < 4){
+        std::string target = client.get_nickname().empty() ? "*" : client.get_nickname();
+        send_reply_(
+            client.get_fd(),
+            ":ft_irc 461 " + target + " USER :Not enough parameters"
+        );
+        return;
+    }
+
+    client.set_username(params[0]);
+    client.set_realname(params[3]);
+    try_register_(client);
+}
