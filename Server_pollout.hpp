@@ -55,13 +55,16 @@ private:
     void disconnect_client_(size_t index); //! &indexにするべき？？
 
     //パース済みメッセージの振り分け
-    void handle_command_(int fd, const Message& msg);
+    // void handle_command_(int fd, const Message& msg);
     // コマンド処理
     void handle_command_(int fd, const Message& msg);
     void handle_pass_(Client& client, const std::vector<std::string>& params);
     void handle_nick_(Client& client, const std::vector<std::string>& params);
     void handle_user_(Client& client, const std::vector<std::string>& params);
-    void try_register_(Client& client);
+    void try_register_(Client &client);
     void send_reply_(int fd, const std::string& line);
+
+    // PING / PONG
+    void handle_ping_(Client &client, const std::vector<std::string> &params);
 };
 #endif

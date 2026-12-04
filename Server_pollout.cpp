@@ -410,10 +410,17 @@ void Server::handle_command_(int fd, const Message& msg) {
         // 登録完了前に他コマンド（JOIN や PRIVMSG 等）が来たら 451 で弾く
         std::string target = client.get_nickname().empty() ? "*" : client.get_nickname();
         send_reply_(fd, ":ft_irc 451 " + target + " :You have not registered");
-    } else {
-        //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
-        std::cout << "Unhandled command: " << cmd << std::endl;
+    } else if (cmd == "PING") {
+        handle_ping_(client, params);
     }
+    else if (cmd == "PONG")
+    {
+        // TODO: 仕様上 PONG への返信は不要（将来タイムアウト監視を入れる際にここで時刻更新）
+        // handle_pong_();
+    // } else if (cmd == "JOIN") {
+        //TODO 登録完了後のコマンド（PING / JOIN / PRIVMSG 等をここに追加）
+    } else
+        std::cout << "Unhandled command: " << cmd << std::endl;
 }
 
 void Server::send_reply_(int fd, const std::string& line){
@@ -545,4 +552,14 @@ void Server::handle_user_(Client& client, const std::vector<std::string>& params
     client.set_username(params[0]);
     client.set_realname(params[3]);
     try_register_(client);
+}
+
+void Server::handle_ping_(Client& client, const std::vector<std::string>& params) {
+    if (params.empty() || params[0].empty()) {
+        send_reply_(client.get_fd(),
+            ":ft_irc 409 " + client.get_nickname() + " :No origin specified");
+        return;
+    }
+
+    send_reply_(client.get_fd(), ":ft_irc PONG ft_irc :" + params[0]);
 }
