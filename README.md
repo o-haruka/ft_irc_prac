@@ -1,11 +1,17 @@
 # 更新状況
+12/05(土) 予定
+QUITの実装
+
 12/04(金)  
-(予定)
-PING
+PING / PONG
+クライアントから送られてきたPINGの応答を追加
+参考: [ping_pong.md](ping_pong.md)
+- [ ] server→clientのPINGも実装するべき？？
 
 12/03(木)  
 とりあえず動く認証追加。  
 参考: [auth.md](auth.md)
+- [ ] MOTD（Message of the Day）以降ってどうするんだ
 
 ---
 _This project has been created as part
