@@ -3,7 +3,7 @@ CXX := c++
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -pedantic-errors
 
 SRCS := main.cpp \
-		Server_pollout.cpp \
+		Server.cpp \
 		Client.cpp \
 		Message.cpp \
 		

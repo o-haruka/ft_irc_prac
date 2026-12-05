@@ -92,7 +92,7 @@ void Message::parse_command_(std::string& data){
 
     size_t pos_space = data.find(' ');
     if(pos_space != std::string::npos){
-        command_ = data.substr(0, pos_space - 1);
+        command_ = data.substr(0, pos_space);
         data.erase(0, pos_space + 1);
     } else {
         //!elseわからん
