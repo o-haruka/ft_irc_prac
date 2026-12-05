@@ -1,16 +1,18 @@
 # 更新状況
-12/05(土) 予定
+12/05(土) 予定  
 QUITの実装
+参考: [command_quit.md](command_md/command_quit.md)  
+- [ ] Channelクラス実装後(※同じチャンネルの他メンバーへ :nick!user@host QUIT :Quit: <reason> を配信する処理)
 
 12/04(金)  
-PING / PONG
-クライアントから送られてきたPINGの応答を追加
-参考: [ping_pong.md](ping_pong.md)
+PING / PONG  
+クライアントから送られてきたPINGの応答を追加  
+参考: [command_ping_pong.md](command_md/command_ping_pong.md)
 - [ ] server→clientのPINGも実装するべき？？
 
 12/03(木)  
 とりあえず動く認証追加。  
-参考: [auth.md](auth.md)
+参考: [command_auth.md](command_md/command_auth.md)
 - [ ] MOTD（Message of the Day）以降ってどうするんだ
 
 ---
